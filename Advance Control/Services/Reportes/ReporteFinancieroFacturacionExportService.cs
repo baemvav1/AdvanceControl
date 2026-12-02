@@ -572,7 +572,9 @@ namespace Advance_Control.Services.Reportes
             var vencidas = items.Where(item => item.EsVencida).ToList();
             var sinFacturar = items.Where(item => item.EsSinFacturar).ToList();
             var pagadas = items.Where(item => item.EsPagada).ToList();
+            var porVencer = items.Where(item => item.EsPorVencer).ToList();
             var totalVencido = vencidas.Sum(item => item.Total);
+            var totalPorVencer = porVencer.Sum(item => item.Total);
             var totalSinFacturar = sinFacturar.Sum(item => item.Total);
             var totalPagado = pagadas.Sum(item => item.Total);
             var totalGeneral = items.Sum(item => item.Total);
@@ -620,6 +622,8 @@ namespace Advance_Control.Services.Reportes
                                 resumen.Item().Text("Resumen").SemiBold().FontSize(8);
                                 resumen.Item().Text($"Vencidas: {vencidas.Count} factura(s), {totalVencido.ToString("C2", Cultura)}")
                                     .FontSize(8).SemiBold().FontColor(ColorCobranzaVencida);
+                                resumen.Item().Text($"Por vencer: {porVencer.Count} factura(s), {totalPorVencer.ToString("C2", Cultura)}")
+                                    .FontSize(8).SemiBold().FontColor(ColorCobranzaPorVencer);
                                 resumen.Item().Text($"Pendientes de aprobación: {sinFacturar.Count} operación(es), {totalSinFacturar.ToString("C2", Cultura)}")
                                     .FontSize(8).SemiBold().FontColor(ColorCobranzaPendiente);
                                 resumen.Item().Text($"Pagadas: {pagadas.Count} factura(s), {totalPagado.ToString("C2", Cultura)}")
@@ -658,11 +662,21 @@ namespace Advance_Control.Services.Reportes
                         {
                             Func<IContainer, IContainer> estilo = c => EstiloCeldaDatos(c, true);
 
-                            // Solo el folio lleva el color de su grupo (vencida / pendiente de
-                            // aprobación); el resto de la fila va en negro.
-                            var folio = tabla.Cell().Element(estilo).Text(item.FolioTexto).FontSize(8).FontColor(Colors.Black);
-                            if (item.EsVencida) folio.SemiBold().FontColor(ColorCobranzaVencida);
-                            else if (item.EsSinFacturar) folio.SemiBold().FontColor(ColorCobranzaPendiente);
+                            // Solo la celda del folio lleva el color de su grupo (fondo), con la letra
+                            // en el color que mejor contrasta: blanca sobre rojo/azul/verde, negra sobre
+                            // amarillo. El resto de la fila va en negro sin fondo.
+                            var (fondoFolio, letraFolio) = item.EsVencida ? (ColorCobranzaVencida, Colors.White)
+                                : item.EsPorVencer ? (ColorCobranzaPorVencer, Colors.White)
+                                : item.EsSinFacturar ? (ColorFondoOperacion, Colors.Black)
+                                : item.EsPagada ? (ColorCobranzaPagada, Colors.White)
+                                : (Colors.White, Colors.Black);
+                            tabla.Cell()
+                                .Border(1)
+                                .BorderColor(Colors.Grey.Lighten1)
+                                .Background(fondoFolio)
+                                .PaddingVertical(3)
+                                .PaddingHorizontal(4)
+                                .Text(item.FolioTexto).FontSize(8).SemiBold().FontColor(letraFolio);
 
                             var estado = item.EsVencida ? "Vencida"
                                 : item.EsSinFacturar ? "Pendiente de aprobación"
@@ -696,6 +710,9 @@ namespace Advance_Control.Services.Reportes
 
         // Colores del reporte de cobranza (resumen y folios).
         private static readonly QuestPDF.Infrastructure.Color ColorCobranzaVencida = Colors.Red.Darken2;
+        private static readonly QuestPDF.Infrastructure.Color ColorCobranzaPorVencer = Colors.Blue.Darken2;
+        // Fondo de la celda de folio para operaciones sin facturar: amarillo claro, con letra negra.
+        private static readonly QuestPDF.Infrastructure.Color ColorFondoOperacion = Colors.Yellow.Medium;
         private static readonly QuestPDF.Infrastructure.Color ColorCobranzaPendiente = Colors.Yellow.Darken3;
         private static readonly QuestPDF.Infrastructure.Color ColorCobranzaPagada = Colors.Green.Darken2;
 

@@ -29,6 +29,9 @@ namespace Advance_Control.Models
         /// <summary>Factura sin pagar cuya fecha de vencimiento ya pasó.</summary>
         public bool EsVencida => OrdenGrupo == 1 && FechaVencimiento.HasValue && FechaVencimiento.Value < DateTime.Now;
 
+        /// <summary>Factura sin pagar que todavía no vence (su vencimiento no ha pasado o no tiene fecha de vencimiento).</summary>
+        public bool EsPorVencer => OrdenGrupo == 1 && !EsVencida;
+
         /// <summary>Factura pagada (grupo 3).</summary>
         public bool EsPagada => OrdenGrupo == 3;
 

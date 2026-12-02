@@ -250,6 +250,13 @@ namespace Advance_Control.Views.Pages
             }
         }
 
+        /// <summary>Lupa: abre la operación vinculada a la factura en su propia ventana.</summary>
+        private void VerOperacion_Click(object sender, RoutedEventArgs e)
+        {
+            if (ViewModel.Factura?.IdOperacion is int idOperacion && idOperacion > 0)
+                Advance_Control.Views.Windows.OperacionVisorWindow.Open(idOperacion);
+        }
+
         /// <summary>
         /// Envía el historial completo de la factura por correo, calcado del flujo de
         /// EnviarCotizacionDialog usado por Cotización/Reporte: PDF y XML de la factura, PDF y XML de

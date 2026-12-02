@@ -94,9 +94,18 @@ namespace Advance_Control.ViewModels
                     OnPropertyChanged(nameof(EsCancelada));
                     OnPropertyChanged(nameof(PermiteMovimientosFinancieros));
                     OnPropertyChanged(nameof(OpacidadFinanciera));
+                    OnPropertyChanged(nameof(TieneOperacion));
+                    OnPropertyChanged(nameof(VerOperacionTooltip));
                 }
             }
         }
+
+        /// <summary>La factura está vinculada a una operación (habilita el botón de la lupa).</summary>
+        public bool TieneOperacion => Factura?.IdOperacion is > 0;
+
+        public string VerOperacionTooltip => TieneOperacion
+            ? $"Abrir la operación vinculada ({Factura!.IdOperacion})"
+            : "La factura no está vinculada a ninguna operación";
 
         /// <summary>Muestra los botones del comprobante de cancelación (descargar y enviar).</summary>
         public bool EsCancelada => Factura?.Cancelada == true;
