@@ -642,7 +642,7 @@ namespace Advance_Control.Services.Reportes
                             columnas.ConstantColumn(65);   // Fecha
                             columnas.ConstantColumn(75);   // Total
                             columnas.ConstantColumn(55);   // Estado
-                            columnas.RelativeColumn(2);    // Operación
+                            columnas.RelativeColumn(2);    // Concepto (operación o conceptos de la factura)
                             columnas.ConstantColumn(100);  // Técnico
                             columnas.RelativeColumn(2);    // Movimientos
                         });
@@ -653,7 +653,7 @@ namespace Advance_Control.Services.Reportes
                             header.Cell().Element(EstiloCeldaEncabezado).Text("Fecha");
                             header.Cell().Element(EstiloCeldaEncabezado).Text("Total");
                             header.Cell().Element(EstiloCeldaEncabezado).Text("Estado");
-                            header.Cell().Element(EstiloCeldaEncabezado).Text("Operación");
+                            header.Cell().Element(EstiloCeldaEncabezado).Text("Concepto");
                             header.Cell().Element(EstiloCeldaEncabezado).Text("Técnico");
                             header.Cell().Element(EstiloCeldaEncabezado).Text("Movimientos");
                         });
@@ -685,7 +685,7 @@ namespace Advance_Control.Services.Reportes
                             tabla.Cell().Element(estilo).Text(item.FechaFacturaTexto).FontSize(8);
                             tabla.Cell().Element(estilo).Text(item.TotalTexto).FontSize(8);
                             tabla.Cell().Element(estilo).Text(estado).FontSize(8);
-                            tabla.Cell().Element(estilo).Text(item.OperacionTexto).FontSize(8);
+                            tabla.Cell().Element(estilo).Text(item.ConceptoTexto).FontSize(8);
                             tabla.Cell().Element(estilo).Text(item.TecnicoTexto).FontSize(8);
                             tabla.Cell().Element(estilo).Text(item.MovimientosResumenTexto).FontSize(8);
                         }
