@@ -142,6 +142,20 @@
                                             <FontIcon FontSize="14" Glyph="&#xE724;" />
                                         </StackPanel>
                                     </Button>
+                                    <!--  Abre la operación vinculada en su ventana; deshabilitado si la factura no tiene operación  -->
+                                    <Button
+                                        x:Name="VerOperacion"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Click="VerOperacion_Click"
+                                        IsEnabled="{x:Bind ViewModel.TieneOperacion, Mode=OneWay}"
+                                        Style="{StaticResource AccentButtonStyle}"
+                                        ToolTipService.ToolTip="{x:Bind ViewModel.VerOperacionTooltip, Mode=OneWay}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <!--  Lupa (Segoe Fluent Icons)  -->
+                                            <FontIcon FontSize="14" Glyph="&#xE721;" />
+                                        </StackPanel>
+                                    </Button>
                                     <!--  Solo facturas canceladas: comprobante (acuse) de cancelación  -->
                                     <Button
                                         x:Name="BtnDescargarComprobanteCancelacion"
