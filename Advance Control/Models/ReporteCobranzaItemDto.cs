@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Linq;
 
 namespace Advance_Control.Models
 {
@@ -22,6 +23,8 @@ namespace Advance_Control.Models
         public string? BucketVencimiento { get; set; }
         /// <summary>Número visible de la operación ("R..." si es recuperada). Migración 142.</summary>
         public string? OperacionFolio { get; set; }
+        /// <summary>Descripciones de los conceptos de la factura, en orden (null en operaciones sin factura). Migración 165.</summary>
+        public string[]? Conceptos { get; set; }
 
         /// <summary>True cuando la fila es una operación finalizada que aún no tiene factura (grupo 2).</summary>
         public bool EsSinFacturar => OrdenGrupo == 2;
@@ -45,6 +48,32 @@ namespace Advance_Control.Models
         public string OperacionTexto => IdOperacion.HasValue
             ? $"#{OperacionFolio ?? IdOperacion.ToString()} - {OperacionCliente ?? "Sin cliente"} ({OperacionIdentificador ?? "Sin equipo"})"
             : "Sin operación vinculada";
+        /// <summary>
+        /// Columna "Concepto" del reporte: la operación si la factura está vinculada a una; si no,
+        /// su único concepto completo o, con varios, las primeras 10 palabras de cada uno separadas por "; ".
+        /// </summary>
+        public string ConceptoTexto
+        {
+            get
+            {
+                if (IdOperacion.HasValue) return OperacionTexto;
+
+                var conceptos = (Conceptos ?? Array.Empty<string>())
+                    .Select(c => string.Join(' ', (c ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))
+                    .Where(c => c.Length > 0)
+                    .ToList();
+
+                if (conceptos.Count == 0) return "Sin operación vinculada";
+                if (conceptos.Count == 1) return conceptos[0];
+
+                return string.Join("; ", conceptos.Select(c =>
+                {
+                    var palabras = c.Split(' ');
+                    return palabras.Length <= 10 ? c : string.Join(' ', palabras.Take(10)) + "...";
+                }));
+            }
+        }
+
         public string TecnicoTexto => string.IsNullOrWhiteSpace(TecnicoAtiende) ? "Sin técnico asignado" : TecnicoAtiende;
         public string MovimientosResumenTexto => EsSinFacturar
             ? "No aplica (sin factura)"
