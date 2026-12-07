@@ -34,6 +34,9 @@ namespace Advance_Control.Views.Windows
         /// <summary>ComboBox "Emitir como": razón social que timbra.</summary>
         private readonly SelectorEntidadEmisora _selectorEmisor;
 
+        /// <summary>Botón "Referenciar": factura cancelada a la que sustituye este CFDI.</summary>
+        private readonly Dialogs.ReferenciaSustitucion _referencia;
+
         public TimbrarIgualaWindow(ContratoSuscripcionDto contrato, CustomerDto cliente, string periodo)
         {
             _contrato = contrato ?? throw new ArgumentNullException(nameof(contrato));
@@ -47,6 +50,7 @@ namespace Advance_Control.Views.Windows
             InitializeComponent();
             AjustarTamano(760, 700);
             _selectorEmisor = new SelectorEntidadEmisora(CmbEntidadEmisora);
+            _referencia = new Dialogs.ReferenciaSustitucion(BtnReferenciar, () => Content?.XamlRoot, () => _cliente.Rfc);
             _selectorEmisor.EntidadCambiada += CargarEmisorAsync;
 
             Title = "Timbrar iguala mensual";
@@ -222,7 +226,8 @@ namespace Advance_Control.Views.Windows
                             ValorUnitario = _contrato.MontoMensual,
                             TasaIva = tasaIva
                         }
-                    }
+                    },
+                    IdFacturaSustituida = _referencia.IdFactura
                 };
 
                 var resultado = await _facturaService.TimbrarIgualaMensualAsync(_contrato.Id, _periodo, request);
