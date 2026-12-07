@@ -173,6 +173,7 @@
 
                 <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8">
                     <ProgressRing x:Name="EmisionProgressRing" Width="20" Height="20" />
+                    <Button x:Name="BtnReferenciar" Content="Referenciar" />
                     <Button
                         x:Name="BtnTimbrar"
                         Click="BtnTimbrar_Click"

@@ -2,11 +2,13 @@ using Advance_Control.Models;
 using Advance_Control.Services.Entidades;
 using Advance_Control.Services.Logging;
 using Advance_Control.Services.SatCatalogo;
+using Advance_Control.Utilities;
 using QRCoder;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -78,6 +80,59 @@ namespace Advance_Control.Services.Facturas
             return Path.Combine(documentos, global::Advance_Control.Utilities.EntornoApp.CarpetaDocumentos, "Facturas");
         }
 
+        /// <summary>
+        /// Lee del XML timbrado los nodos CfdiRelacionados (el detalle de la factura no los trae) y,
+        /// si los hay, busca la serie y folio de cada UUID. Si algo falla, el PDF sale sin la sección.
+        /// </summary>
+        private static async Task<List<string>> ObtenerCfdiRelacionadosAsync(FacturaResumenDto factura)
+        {
+            var lineas = new List<string>();
+            try
+            {
+                var facturas = AppServices.Get<IFacturaService>();
+                var xml = await facturas.ObtenerXmlFacturaAsync(factura.IdFactura);
+                if (string.IsNullOrWhiteSpace(xml) || !xml.Contains("CfdiRelacionados", StringComparison.Ordinal))
+                    return lineas;
+
+                var raiz = System.Xml.Linq.XDocument.Parse(xml).Root;
+                if (raiz == null) return lineas;
+                var ns = raiz.Name.Namespace;
+                var grupos = raiz.Elements(ns + "CfdiRelacionados").ToList();
+                if (grupos.Count == 0) return lineas;
+
+                List<FacturaResumenDto>? todas = null;
+                try { todas = await facturas.ObtenerFacturasAsync(); } catch { /* solo se pierde la serie y folio */ }
+
+                foreach (var grupo in grupos)
+                {
+                    var tipo = (string?)grupo.Attribute("TipoRelacion") ?? "";
+                    foreach (var rel in grupo.Elements(ns + "CfdiRelacionado"))
+                    {
+                        var uuid = (string?)rel.Attribute("UUID") ?? "";
+                        var folio = todas?.FirstOrDefault(f => string.Equals(f.Uuid, uuid, StringComparison.OrdinalIgnoreCase))?.FolioTitulo;
+                        lineas.Add($"{DescribirTipoRelacion(tipo)}: {(string.IsNullOrWhiteSpace(folio) ? "" : $"factura {folio} · ")}UUID {uuid}");
+                    }
+                }
+            }
+            catch
+            {
+                // Sin XML o XML ilegible: el PDF se genera sin la sección.
+            }
+            return lineas;
+        }
+
+        private static string DescribirTipoRelacion(string tipo) => tipo switch
+        {
+            "01" => "01 · Nota de crédito de los documentos relacionados",
+            "02" => "02 · Nota de débito de los documentos relacionados",
+            "03" => "03 · Devolución de mercancía sobre facturas o traslados previos",
+            "04" => "04 · Sustitución de los CFDI previos",
+            "05" => "05 · Traslados de mercancías facturados previamente",
+            "06" => "06 · Factura generada por los traslados previos",
+            "07" => "07 · CFDI por aplicación de anticipo",
+            _ => tipo
+        };
+
         public async Task<string> GenerarFacturaPdfAsync(FacturaDetalleDto detalle)
         {
             if (detalle == null) throw new ArgumentNullException(nameof(detalle));
@@ -111,6 +166,7 @@ namespace Advance_Control.Services.Facturas
                 var regimenEmisorTexto = DescribirClaveSat(regimenesFiscales, factura.EmisorRegimenFiscal);
                 var regimenReceptorTexto = DescribirClaveSat(regimenesFiscales, factura.ReceptorRegimenFiscal);
                 var usoCfdiTexto = DescribirClaveSat(usosCfdi, factura.ReceptorUsoCfdi);
+                var cfdiRelacionados = await ObtenerCfdiRelacionadosAsync(factura);
 
                 var documento = Document.Create(container =>
                 {
@@ -297,6 +353,17 @@ namespace Advance_Control.Services.Facturas
                                     col.Item().Text(t => { t.Span("Condiciones de pago: ").SemiBold(); t.Span(factura.CondicionesDePago ?? "-"); });
                                 });
                             });
+
+                            // CFDI relacionados (p. ej. 04: sustituye a una factura cancelada)
+                            if (cfdiRelacionados.Count > 0)
+                            {
+                                column.Item().PaddingTop(6).Border(1).BorderColor(Colors.Grey.Lighten1).Padding(8).Column(col =>
+                                {
+                                    col.Item().Text("CFDI relacionados").SemiBold();
+                                    foreach (var relacionado in cfdiRelacionados)
+                                        col.Item().Text(relacionado);
+                                });
+                            }
 
                             // Timbre fiscal: sellos + cadena original + QR
                             column.Item().PaddingTop(6).Border(1).BorderColor(Colors.Grey.Lighten1).Padding(8).Row(row =>

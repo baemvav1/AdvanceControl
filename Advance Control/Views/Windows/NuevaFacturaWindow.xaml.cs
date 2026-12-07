@@ -45,6 +45,9 @@ namespace Advance_Control.Views.Windows
         /// <summary>ComboBox "Emitir como": razón social que timbra.</summary>
         private readonly SelectorEntidadEmisora _selectorEmisor;
 
+        /// <summary>Botón "Referenciar": factura cancelada a la que sustituye este CFDI.</summary>
+        private readonly Dialogs.ReferenciaSustitucion _referencia;
+
         /// <summary>True una vez timbrada: la ventana queda de solo lectura para no timbrar dos veces.</summary>
         private bool _timbrada;
 
@@ -73,6 +76,7 @@ namespace Advance_Control.Views.Windows
             InitializeComponent();
             AjustarTamano(980, 820);
             _selectorEmisor = new SelectorEntidadEmisora(CmbEntidadEmisora);
+            _referencia = new Dialogs.ReferenciaSustitucion(BtnReferenciar, () => Content?.XamlRoot, () => TxtReceptorRfc.Text);
             _selectorEmisor.EntidadCambiada += CargarEmisorAsync;
 
             Title = "Nueva factura";
@@ -729,7 +733,8 @@ namespace Advance_Control.Views.Windows
                     MetodoPago = (CmbMetodoPago.SelectedItem as ComboBoxItem)?.Tag as string ?? string.Empty,
                     CondicionesDePago = string.IsNullOrWhiteSpace(TxtCondicionesDePago.Text) ? null : TxtCondicionesDePago.Text.Trim(),
                     Moneda = "MXN",
-                    Conceptos = ObtenerConceptos()
+                    Conceptos = ObtenerConceptos(),
+                    IdFacturaSustituida = _referencia.IdFactura
                 };
 
                 var resultado = await _facturaService.TimbrarLibreAsync(request);

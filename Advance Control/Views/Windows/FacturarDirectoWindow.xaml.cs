@@ -46,6 +46,9 @@ namespace Advance_Control.Views.Windows
         /// <summary>ComboBox "Emitir como": razón social que timbra.</summary>
         private readonly SelectorEntidadEmisora _selectorEmisor;
 
+        /// <summary>Botón "Referenciar": factura cancelada a la que sustituye este CFDI.</summary>
+        private readonly Dialogs.ReferenciaSustitucion _referencia;
+
         /// <summary>
         /// Panel de depuración (muestra las respuestas crudas del API dentro de la ventana).
         /// Flag hardcodeada a propósito -- cámbiala a false para apagarlo sin quitar el código.
@@ -80,6 +83,7 @@ namespace Advance_Control.Views.Windows
             AjustarTamano(900, 700);
             _selectorEmisor = new SelectorEntidadEmisora(CmbEntidadEmisora);
             _selectorEmisor.EntidadCambiada += CargarEmisorAsync;
+            _referencia = new Dialogs.ReferenciaSustitucion(BtnReferenciar, () => Content?.XamlRoot, () => TxtReceptorRfc.Text);
             PanelDepuracion.Visibility = MostrarPanelDepuracion ? Visibility.Visible : Visibility.Collapsed;
 
             Title = "Facturar";
@@ -631,7 +635,8 @@ namespace Advance_Control.Views.Windows
                     MetodoPago = metodoPago,
                     CondicionesDePago = string.IsNullOrWhiteSpace(TxtCondicionesDePago.Text) ? null : TxtCondicionesDePago.Text.Trim(),
                     Moneda = "MXN",
-                    Conceptos = ObtenerConceptos()
+                    Conceptos = ObtenerConceptos(),
+                    IdFacturaSustituida = _referencia.IdFactura
                 };
 
                 RegistrarDebug($"FacturaService.TimbrarOperacionAsync(idOperacion={Operacion.IdOperacion}) -> request", request);

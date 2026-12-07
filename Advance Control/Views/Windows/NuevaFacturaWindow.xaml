@@ -400,6 +400,9 @@
                                 Click="BtnCerrar_Click"
                                 Content="Cerrar" />
                             <Button
+                                x:Name="BtnReferenciar"
+                                Content="Referenciar" />
+                            <Button
                                 x:Name="BtnTimbrar"
                                 Click="BtnTimbrar_Click"
                                 Content="Timbrar"

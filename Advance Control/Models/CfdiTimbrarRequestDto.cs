@@ -28,6 +28,9 @@ namespace Advance_Control.Models
         public List<CfdiConceptoTimbrarDto> Conceptos { get; set; } = new();
 
         public string? Referencia { get; set; }
+
+        /// <summary>Factura cancelada a la que este CFDI sustituye (CfdiRelacionados, TipoRelacion 04).</summary>
+        public int? IdFacturaSustituida { get; set; }
     }
 
     public class CfdiConceptoTimbrarDto
