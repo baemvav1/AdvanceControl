@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -601,6 +602,7 @@ namespace Advance_Control.Views.Pages
 
                 if (!await VerificarFirmasAsync()) return;
 
+                await CargarFotosDeCargosAsync(op);
                 var ruta = await _operaciones.GenerateReporteAsync(op, NombreDirigido(contacto));
                 if (string.IsNullOrEmpty(ruta))
                 {
@@ -621,6 +623,36 @@ namespace Advance_Control.Views.Pages
                 }
             }
             catch (Exception ex) { await _notificaciones.MostrarAsync("Error", $"Ocurrió un error al generar el reporte. {ex.Message}"); }
+        }
+
+        /// <summary>
+        /// El reporte PDF toma las fotos de <see cref="CargoDto.Images"/>, pero los cargos del visor
+        /// llegan de la API sin ellas (la galería las guarda aparte). Se descargan aquí antes de generarlo;
+        /// si las de un cargo fallan, el reporte sale igual y se avisa cuáles faltaron.
+        /// </summary>
+        private async Task CargarFotosDeCargosAsync(OperacionDto op)
+        {
+            if (op.IdOperacion is not int idOperacion) return;
+            var fallidos = new List<string>();
+            foreach (var cargo in op.Cargos.Where(c => c.IdCargo > 0))
+            {
+                try
+                {
+                    var fotos = await _imagenesCargo.GetImagesAsync(idOperacion, cargo.IdCargo, _mensajeReferenciaId);
+                    cargo.Images = new ObservableCollection<CargoImageDto>(fotos);
+                    cargo.ImagesLoaded = true;
+                }
+                catch (Exception)
+                {
+                    fallidos.Add(string.IsNullOrWhiteSpace(cargo.DetalleRelacionado) ? $"cargo {cargo.IdCargo}" : cargo.DetalleRelacionado!);
+                }
+            }
+
+            if (fallidos.Count > 0)
+            {
+                await _notificaciones.MostrarAsync("Fotos incompletas",
+                    $"No se pudieron descargar las fotos de: {string.Join(", ", fallidos)}. El reporte se generará sin ellas.");
+            }
         }
 
         private async void GenerarNota_Click(object sender, RoutedEventArgs e)
@@ -685,7 +717,11 @@ namespace Advance_Control.Views.Pages
                 op.CotizacionPdfPath = cotizacion;
 
                 var reporte = op.ReportePdfPath;
-                if (string.IsNullOrEmpty(reporte)) reporte = await _operaciones.GenerateReporteAsync(op, dirigidoA);
+                if (string.IsNullOrEmpty(reporte))
+                {
+                    await CargarFotosDeCargosAsync(op);
+                    reporte = await _operaciones.GenerateReporteAsync(op, dirigidoA);
+                }
                 if (string.IsNullOrEmpty(reporte)) { await _notificaciones.MostrarAsync("Error", "No se pudo generar el reporte para el finiquito."); return; }
                 op.ReportePdfPath = reporte;
 
