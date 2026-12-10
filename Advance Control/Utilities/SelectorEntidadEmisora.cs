@@ -41,6 +41,9 @@ namespace Advance_Control.Utilities
 
         public int? IdEntidadSeleccionada => Seleccionada?.IdEntidad;
 
+        /// <summary>Razones sociales activas cargadas en el combo.</summary>
+        public IReadOnlyList<EntidadDto> Entidades => (_combo.ItemsSource as IEnumerable<EntidadDto>)?.ToList() ?? new List<EntidadDto>();
+
         /// <summary>Carga las entidades activas y selecciona la sugerida para el cliente.</summary>
         public async Task InicializarAsync(int? idCliente = null, int? idOperacion = null, int? idContrato = null, string? rfc = null)
         {
