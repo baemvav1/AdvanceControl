@@ -1006,6 +1006,25 @@ namespace Advance_Control
                     })
                     .AddHttpMessageHandler<Services.Http.AuthenticatedHttpHandler>();
 
+                    services.AddHttpClient<Services.Cartera.ICarteraClientesService, Services.Cartera.CarteraClientesService>((sp, client) =>
+                    {
+                        var provider = sp.GetRequiredService<IApiEndpointProvider>();
+                        if (Uri.TryCreate(provider.GetApiBaseUrl() + "/", UriKind.Absolute, out var baseUri))
+                        {
+                            client.BaseAddress = baseUri;
+                        }
+                        var devMode = sp.GetService<Microsoft.Extensions.Options.IOptions<Settings.DevelopmentModeOptions>>()?.Value;
+                        if (devMode?.Enabled == true && devMode.DisableHttpTimeouts)
+                        {
+                            client.Timeout = System.Threading.Timeout.InfiniteTimeSpan;
+                        }
+                        else
+                        {
+                            client.Timeout = TimeSpan.FromSeconds(60);
+                        }
+                    })
+                    .AddHttpMessageHandler<Services.Http.AuthenticatedHttpHandler>();
+
                     // Registrar LocalCargoImageService para almacenamiento local de imágenes de cargos
                     services.AddHttpClient("RemoteCargos", (sp, client) =>
                     {
@@ -1111,6 +1130,8 @@ namespace Advance_Control
                     services.AddTransient<ViewModels.FacturacionViewModel>();
                     services.AddTransient<ViewModels.VisorMundialViewModel>();
                     services.AddTransient<ViewModels.DetalleClientesViewModel>();
+                    services.AddTransient<ViewModels.CarteraClientesViewModel>();
+                    services.AddSingleton<Services.Reportes.ICarteraClientesExportService, Services.Reportes.CarteraClientesExportService>();
                     services.AddTransient<ViewModels.RPTFinancieroFacturacionViewModel>();
                     services.AddTransient<ViewModels.DevOpsViewModel>();
                     services.AddTransient<ViewModels.FacturaVisorViewModel>();
