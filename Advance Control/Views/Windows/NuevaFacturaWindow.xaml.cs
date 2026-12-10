@@ -34,6 +34,19 @@ namespace Advance_Control.Views.Windows
         private static readonly CultureInfo CulturaMx = new("es-MX");
 
         private List<CustomerDto> _clientes = new();
+
+        /// <summary>Clientes del catálogo (sin las empresas hermanas).</summary>
+        private List<CustomerDto> _clientesCatalogo = new();
+
+        /// <summary>
+        /// Las otras razones sociales propias, como receptor (facturación entre empresas hermanas).
+        /// Solo existen en esta lista: no son clientes del catálogo. IdCliente = 0.
+        /// </summary>
+        private List<(int IdEntidad, CustomerDto Receptor)> _hermanas = new();
+
+        private const string EtiquetaHermana = "empresa hermana";
+
+        private static bool EsHermana(CustomerDto c) => c.IdCliente == 0;
         private List<SatCatalogoItemDto> _regimenes = new();
         private CustomerDto? _clienteSeleccionado;
 
@@ -116,6 +129,7 @@ namespace Advance_Control.Views.Windows
             {
                 var evaluacion = await _selectorEmisor.EvaluarAsync();
                 var configuracion = evaluacion.Configuracion;
+                RecalcularListaClientes();
                 TxtEmisorResumen.Text = configuracion == null
                     ? string.Empty
                     : $"{configuracion.RazonSocial} ({configuracion.Rfc}) — Régimen {configuracion.RegimenFiscal} — Lugar de expedición {configuracion.LugarExpedicion}";
@@ -145,10 +159,11 @@ namespace Advance_Control.Views.Windows
             try
             {
                 var clientes = await _clienteService.GetClientesAsync();
-                _clientes = clientes
+                _clientesCatalogo = clientes
                     .Where(c => c.Estatus && !string.IsNullOrWhiteSpace(c.Rfc))
-                    .OrderBy(c => c.RazonSocial)
                     .ToList();
+                await CargarEmpresasHermanasAsync();
+                RecalcularListaClientes();
 
                 if (_clientes.Count == 0)
                 {
@@ -162,6 +177,65 @@ namespace Advance_Control.Views.Windows
             finally
             {
                 ClientesProgressRing.IsActive = false;
+            }
+        }
+
+        /// <summary>Arma un receptor por cada razón social propia con sus datos fiscales.</summary>
+        private async Task CargarEmpresasHermanasAsync()
+        {
+            var hermanas = new List<(int, CustomerDto)>();
+            foreach (var entidad in _selectorEmisor.Entidades)
+            {
+                ConfiguracionEmisorDto? configuracion = null;
+                try
+                {
+                    configuracion = await _configuracionEmisorService.ObtenerConfiguracionAsync(entidad.IdEntidad);
+                }
+                catch
+                {
+                    // Sin datos fiscales completos igual se lista; al elegirla avisa qué falta.
+                }
+
+                var rfc = (configuracion?.Rfc ?? entidad.RFC ?? string.Empty).Trim();
+                if (string.IsNullOrWhiteSpace(rfc)) continue;
+
+                hermanas.Add((entidad.IdEntidad, new CustomerDto
+                {
+                    IdCliente = 0,
+                    Rfc = rfc,
+                    RazonSocial = (configuracion?.RazonSocial ?? entidad.RazonSocial ?? string.Empty).Trim(),
+                    NombreComercial = EtiquetaHermana,
+                    RegimenFiscal = configuracion?.RegimenFiscal?.Trim() ?? string.Empty,
+                    CodigoPostal = string.IsNullOrWhiteSpace(entidad.CP) ? configuracion?.LugarExpedicion?.Trim() : entidad.CP.Trim(),
+                    UsoCfdi = "G03",
+                    Estatus = true
+                }));
+            }
+            _hermanas = hermanas;
+        }
+
+        /// <summary>
+        /// Catálogo de clientes + las razones sociales propias distintas de la que emite
+        /// (Advance del Caribe ve a Monterrey y viceversa). Si una ya está dada de alta como
+        /// cliente, no se repite.
+        /// </summary>
+        private void RecalcularListaClientes()
+        {
+            var idEmisor = _selectorEmisor.IdEntidadSeleccionada;
+            var rfcsCatalogo = new HashSet<string>(_clientesCatalogo.Select(c => c.Rfc.Trim()), StringComparer.OrdinalIgnoreCase);
+            var hermanas = _hermanas
+                .Where(h => h.IdEntidad != idEmisor && !rfcsCatalogo.Contains(h.Receptor.Rfc))
+                .Select(h => h.Receptor);
+
+            _clientes = _clientesCatalogo.Concat(hermanas).OrderBy(c => c.RazonSocial).ToList();
+
+            // Si el receptor elegido era la empresa que ahora emite, se quita (no se factura a sí misma).
+            if (_clienteSeleccionado != null && EsHermana(_clienteSeleccionado) && !_clientes.Contains(_clienteSeleccionado))
+            {
+                _clienteSeleccionado = null;
+                ClienteAutoSuggestBox.Text = string.Empty;
+                ReceptorDatosGrid.Visibility = Visibility.Collapsed;
+                MostrarAvisoReceptor("La razón social que elegiste como receptor ahora es la que emite. Elige otro receptor.", InfoBarSeverity.Informational);
             }
         }
 
@@ -228,8 +302,10 @@ namespace Advance_Control.Views.Windows
         {
             _clienteSeleccionado = cliente;
 
-            // Propone la razón social con la que ya se le facturó a este cliente.
-            _ = _selectorEmisor.SugerirParaClienteAsync(idCliente: cliente.IdCliente);
+            // Propone la razón social con la que ya se le facturó a este cliente
+            // (a una empresa hermana no: el emisor lo decide quien factura).
+            if (!EsHermana(cliente))
+                _ = _selectorEmisor.SugerirParaClienteAsync(idCliente: cliente.IdCliente);
 
             TxtReceptorRfc.Text = cliente.Rfc;
             TxtReceptorRazonSocial.Text = cliente.RazonSocial;
@@ -253,7 +329,9 @@ namespace Advance_Control.Views.Windows
             var faltantes = FaltantesFiscalesCliente(cliente);
             if (faltantes.Count > 0)
             {
-                MostrarAvisoReceptor($"Al cliente le falta: {string.Join(", ", faltantes)}. Complétalo en la ficha del cliente (módulo Clientes) antes de timbrar.", InfoBarSeverity.Warning);
+                MostrarAvisoReceptor(EsHermana(cliente)
+                    ? $"A la empresa hermana le falta: {string.Join(", ", faltantes)}. Complétalo en Entidades antes de timbrar."
+                    : $"Al cliente le falta: {string.Join(", ", faltantes)}. Complétalo en la ficha del cliente (módulo Clientes) antes de timbrar.", InfoBarSeverity.Warning);
             }
             else
             {
@@ -723,7 +801,7 @@ namespace Advance_Control.Views.Windows
                 var request = new CfdiTimbrarRequestDto
                 {
                     IdEntidad = _selectorEmisor.IdEntidadSeleccionada,
-                    IdCliente = cliente.IdCliente,
+                    IdCliente = EsHermana(cliente) ? null : cliente.IdCliente,
                     ReceptorRfc = cliente.Rfc.Trim(),
                     ReceptorRazonSocial = cliente.RazonSocial.Trim(),
                     ReceptorCodigoPostal = cliente.CodigoPostal?.Trim() ?? string.Empty,

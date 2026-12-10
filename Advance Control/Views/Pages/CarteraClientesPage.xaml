@@ -151,8 +151,8 @@
             <ItemsRepeater.ItemTemplate>
                 <DataTemplate x:DataType="vm:CarteraTarjeta">
                     <Border
-                        MinHeight="112"
-                        Padding="16,12"
+                        MinHeight="150"
+                        Padding="16,14"
                         Style="{StaticResource CarteraTarjetaStyle}">
                         <StackPanel Spacing="2">
                             <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind Titulo}" />
@@ -163,8 +163,10 @@
                             <TextBlock
                                 FontSize="12"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                MaxLines="2"
                                 Text="{x:Bind Detalle}"
                                 TextTrimming="CharacterEllipsis"
+                                TextWrapping="WrapWholeWords"
                                 ToolTipService.ToolTip="{x:Bind Detalle}"
                                 Visibility="{x:Bind DetalleVisible}" />
                             <TextBlock
