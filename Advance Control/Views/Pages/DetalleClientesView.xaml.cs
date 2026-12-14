@@ -90,7 +90,7 @@ namespace Advance_Control.Views.Pages
         private void AbrirFactura(int idFactura, string folio)
         {
             var factura = new FacturaResumenDto { IdFactura = idFactura, Folio = folio };
-            var ventana = new DetailFacturaWindow(factura);
+            var ventana = new FacturaVisorWindow(factura);
             ventana.Activate();
         }
 
