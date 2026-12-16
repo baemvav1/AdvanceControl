@@ -8,7 +8,11 @@ using MailKit.Net.Imap;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using MimeKit;
+using System.Net.Security;
+using System.Security.Cryptography.X509Certificates;
 using Advance_Control.Services.CorreoUsuario;
+using Advance_Control.Services.Logging;
+using Advance_Control.Services.Notificacion;
 
 namespace Advance_Control.Services.Email;
 
@@ -27,10 +31,42 @@ public class EmailService : IEmailService
     private const int ImapPort = 993;
 
     private readonly ICorreoUsuarioService _correoUsuarioService;
+    private readonly ILoggingService _logger;
+    private readonly INotificacionService _notificacionService;
 
-    public EmailService(ICorreoUsuarioService correoUsuarioService)
+    public EmailService(ICorreoUsuarioService correoUsuarioService, ILoggingService logger, INotificacionService notificacionService)
     {
         _correoUsuarioService = correoUsuarioService ?? throw new ArgumentNullException(nameof(correoUsuarioService));
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _notificacionService = notificacionService ?? throw new ArgumentNullException(nameof(notificacionService));
+    }
+
+    // -------------------------------------------------------------------------
+    // Conexiones: validación del certificado del servidor
+    // -------------------------------------------------------------------------
+
+    private static SmtpClient NuevoSmtp() => new() { ServerCertificateValidationCallback = ValidarCertificado };
+
+    private static ImapClient NuevoImap() => new() { ServerCertificateValidationCallback = ValidarCertificado };
+
+    /// <summary>
+    /// Acepta el certificado si es válido. También lo acepta cuando el ÚNICO problema es que
+    /// no se pudo consultar la revocación porque el servidor de revocación no respondió
+    /// (el 2026-12-15 eso canceló el envío de datos de acceso del portal). Cualquier otro
+    /// problema —nombre distinto, certificado vencido, cadena no confiable o revocado— se rechaza.
+    /// </summary>
+    private static bool ValidarCertificado(object sender, X509Certificate? certificado, X509Chain? cadena, SslPolicyErrors errores)
+    {
+        if (errores == SslPolicyErrors.None)
+            return true;
+
+        if (errores != SslPolicyErrors.RemoteCertificateChainErrors || cadena == null)
+            return false;
+
+        return cadena.ChainStatus.All(estado =>
+            estado.Status is X509ChainStatusFlags.NoError
+                or X509ChainStatusFlags.RevocationStatusUnknown
+                or X509ChainStatusFlags.OfflineRevocation);
     }
 
     // -------------------------------------------------------------------------
@@ -83,7 +119,7 @@ public class EmailService : IEmailService
             if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
                 return "El correo y la contraseña son obligatorios.";
 
-            using var client = new SmtpClient();
+            using var client = NuevoSmtp();
             await client.ConnectAsync(SmtpHost, SmtpPort, SecureSocketOptions.StartTls);
             await client.AuthenticateAsync(email, password);
             await client.DisconnectAsync(true);
@@ -161,57 +197,106 @@ public class EmailService : IEmailService
 
         mime.Body = builder.ToMessageBody();
 
-        using var client = new SmtpClient();
+        using var client = NuevoSmtp();
         await client.ConnectAsync(SmtpHost, SmtpPort, SecureSocketOptions.StartTls);
         await client.AuthenticateAsync(usuario, password);
         await client.SendAsync(mime);
         await client.DisconnectAsync(true);
 
-        // Guardar copia en carpetas IMAP (fire-and-forget con timeout para no bloquear)
-        _ = Task.Run(async () =>
+        // Registro de auditoría en el servidor (tabla logs, categoría "Correo"): cada correo que
+        // sale de la app queda con remitente, destinatarios y asunto, aunque falle la copia en Enviados.
+        await _logger.LogInformationAsync(
+            $"Correo enviado por {usuario} | Para: {string.Join(", ", mensaje.Para)}"
+            + (mensaje.CC.Count > 0 ? $" | CC: {string.Join(", ", mensaje.CC)}" : string.Empty)
+            + (mensaje.CCO.Count > 0 ? $" | CCO: {string.Join(", ", mensaje.CCO)}" : string.Empty)
+            + $" | Asunto: {mensaje.Asunto} | Adjuntos: {mensaje.Adjuntos.Count}",
+            nameof(EmailService), nameof(SendEmailAsync), categoria: "Correo");
+
+        // Guardar copia en Enviados y en Clientes/{CarpetaCliente} en segundo plano, para no
+        // bloquear la pantalla. Si falla, se registra en el servidor y se avisa al usuario.
+        _ = Task.Run(() => GuardarCopiasAsync(usuario, password, mime, mensaje));
+    }
+
+    private async Task GuardarCopiasAsync(string usuario, string password, MimeMessage mime, EmailMessage mensaje)
+    {
+        var paso = "conectar al buzón";
+        try
         {
+            using var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(30));
+            using var imap = NuevoImap();
+            imap.Timeout = 20000;
+
+            await imap.ConnectAsync(ImapHost, ImapPort, SecureSocketOptions.SslOnConnect, cts.Token);
+            paso = "iniciar sesión en el buzón";
+            await imap.AuthenticateAsync(usuario, password, cts.Token);
+
+            paso = "localizar la carpeta Enviados";
+            var sentFolder = await ObtenerCarpetaEnviadosAsync(imap, cts.Token);
+            paso = $"guardar la copia en \"{sentFolder.FullName}\"";
+            await sentFolder.AppendAsync(mime, MessageFlags.Seen, cts.Token);
+
+            if (!string.IsNullOrWhiteSpace(mensaje.CarpetaCliente))
+            {
+                paso = "guardar la copia en la carpeta del cliente";
+                var separador = imap.PersonalNamespaces[0].DirectorySeparator;
+                var charsInvalidos = Path.GetInvalidFileNameChars();
+                var safeNombre = mensaje.CarpetaCliente;
+                if (separador != '\0')
+                    safeNombre = safeNombre.Replace(separador, '-');
+                safeNombre = string.Concat(safeNombre.Split(charsInvalidos));
+
+                var personal = imap.GetFolder(imap.PersonalNamespaces[0]);
+
+                // Buscar o crear carpeta "Clientes" (isMessageFolder: true para compatibilidad)
+                var subcarpetas = await personal.GetSubfoldersAsync(false, cts.Token);
+                var clientesFolder = subcarpetas.FirstOrDefault(f => f.Name == "Clientes");
+                clientesFolder ??= await personal.CreateAsync("Clientes", true, cts.Token);
+
+                // Buscar o crear subcarpeta del cliente
+                var subcarpetasCliente = await clientesFolder.GetSubfoldersAsync(false, cts.Token);
+                var clienteFolder = subcarpetasCliente.FirstOrDefault(f => f.Name == safeNombre);
+                clienteFolder ??= await clientesFolder.CreateAsync(safeNombre, true, cts.Token);
+
+                await clienteFolder.AppendAsync(mime, MessageFlags.Seen, cts.Token);
+            }
+
+            await imap.DisconnectAsync(true, cts.Token);
+        }
+        catch (Exception ex)
+        {
+            // El correo ya salió por SMTP; lo que falló es la copia. Se deja rastro y se avisa.
             try
             {
-                using var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(15));
-                using var imap = new ImapClient();
-                imap.Timeout = 10000; // 10 segundos máximo por operación
-
-                await imap.ConnectAsync(ImapHost, ImapPort, SecureSocketOptions.SslOnConnect, cts.Token);
-                await imap.AuthenticateAsync(usuario, password, cts.Token);
-
-                // Guardar en Enviados
-                var sentFolder = imap.GetFolder(SpecialFolder.Sent);
-                await sentFolder.AppendAsync(mime, MessageFlags.Seen, cts.Token);
-
-                // Guardar copia en carpeta del cliente: Clientes/{CarpetaCliente}
-                if (!string.IsNullOrWhiteSpace(mensaje.CarpetaCliente))
-                {
-                    var separador = imap.PersonalNamespaces[0].DirectorySeparator;
-                    var charsInvalidos = Path.GetInvalidFileNameChars();
-                    var safeNombre = mensaje.CarpetaCliente;
-                    if (separador != '\0')
-                        safeNombre = safeNombre.Replace(separador, '-');
-                    safeNombre = string.Concat(safeNombre.Split(charsInvalidos));
-
-                    var personal = imap.GetFolder(imap.PersonalNamespaces[0]);
-
-                    // Buscar o crear carpeta "Clientes" (isMessageFolder: true para compatibilidad)
-                    var subcarpetas = await personal.GetSubfoldersAsync(false, cts.Token);
-                    var clientesFolder = subcarpetas.FirstOrDefault(f => f.Name == "Clientes");
-                    clientesFolder ??= await personal.CreateAsync("Clientes", true, cts.Token);
-
-                    // Buscar o crear subcarpeta del cliente
-                    var subcarpetasCliente = await clientesFolder.GetSubfoldersAsync(false, cts.Token);
-                    var clienteFolder = subcarpetasCliente.FirstOrDefault(f => f.Name == safeNombre);
-                    clienteFolder ??= await clientesFolder.CreateAsync(safeNombre, true, cts.Token);
-
-                    await clienteFolder.AppendAsync(mime, MessageFlags.Seen, cts.Token);
-                }
-
-                await imap.DisconnectAsync(true);
+                await _logger.LogErrorAsync(
+                    $"El correo \"{mensaje.Asunto}\" para {string.Join(", ", mensaje.Para)} SÍ se envió, pero no se pudo {paso} de {usuario}",
+                    ex, nameof(EmailService), nameof(GuardarCopiasAsync), categoria: "Correo");
+                await _notificacionService.MostrarNotificacionAsync(
+                    "Error: copia de correo no guardada",
+                    $"El correo \"{mensaje.Asunto}\" sí se envió, pero no se pudo {paso}: {ex.Message}");
             }
-            catch { /* No fallar — el correo ya fue enviado por SMTP */ }
-        });
+            catch { /* el aviso nunca debe tumbar la app */ }
+        }
+    }
+
+    /// <summary>
+    /// Carpeta de enviados del buzón: la que el servidor marca como \\Sent y, si no marca
+    /// ninguna, la primera con un nombre conocido.
+    /// </summary>
+    private static async Task<IMailFolder> ObtenerCarpetaEnviadosAsync(ImapClient imap, System.Threading.CancellationToken token)
+    {
+        if ((imap.Capabilities & (ImapCapabilities.SpecialUse | ImapCapabilities.XList)) != 0)
+        {
+            var marcada = imap.GetFolder(SpecialFolder.Sent);
+            if (marcada != null)
+                return marcada;
+        }
+
+        var nombres = new[] { "Sent", "Enviados", "Sent Items", "Sent Messages", "INBOX.Sent", "Elementos enviados" };
+        var personal = imap.GetFolder(imap.PersonalNamespaces[0]);
+        var carpetas = await personal.GetSubfoldersAsync(true, token);
+        return carpetas.FirstOrDefault(f => nombres.Contains(f.FullName, StringComparer.OrdinalIgnoreCase)
+                                         || nombres.Contains(f.Name, StringComparer.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException("El buzón no tiene una carpeta de enviados reconocible.");
     }
 
     // -------------------------------------------------------------------------
@@ -223,7 +308,7 @@ public class EmailService : IEmailService
         var (usuario, password) = await ObtenerCredencialesAsync();
         var resultado = new List<EmailMessage>();
 
-        using var client = new ImapClient();
+        using var client = NuevoImap();
         await client.ConnectAsync(ImapHost, ImapPort, SecureSocketOptions.SslOnConnect);
         await client.AuthenticateAsync(usuario, password);
 
