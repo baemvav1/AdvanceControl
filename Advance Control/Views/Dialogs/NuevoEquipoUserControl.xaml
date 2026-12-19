@@ -47,7 +47,7 @@
             Grid.Row="0"
             Margin="4"
             FontWeight="SemiBold"
-            Text="Marca: *" />
+            Text="Marca:" />
         <TextBox
             x:Name="MarcaTextBox"
             Grid.Row="1"
@@ -60,7 +60,7 @@
             Grid.Row="2"
             Margin="4"
             FontWeight="SemiBold"
-            Text="Año de Creación: *" />
+            Text="Año de Creación:" />
         <TextBox
             x:Name="CreadoTextBox"
             Grid.Row="3"

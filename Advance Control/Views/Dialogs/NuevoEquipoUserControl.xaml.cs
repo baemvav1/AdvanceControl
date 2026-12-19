@@ -107,8 +107,8 @@ namespace Advance_Control.Views.Dialogs
                 {
                     // Llamar al API directamente desde el diálogo
                     success = await _equiposViewModel.CreateEquipoAsync(
-                        ViewModel.Marca,
-                        ViewModel.Creado!.Value,
+                        ViewModel.Marca?.Trim() ?? string.Empty,
+                        ViewModel.Creado ?? 0,
                         ViewModel.Paradas,
                         ViewModel.Kilogramos,
                         ViewModel.Personas,

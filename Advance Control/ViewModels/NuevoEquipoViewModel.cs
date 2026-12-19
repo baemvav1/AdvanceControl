@@ -62,10 +62,7 @@ namespace Advance_Control.ViewModels
             get => _marca;
             set
             {
-                if (SetProperty(ref _marca, value))
-                {
-                    OnPropertyChanged(nameof(CanSave));
-                }
+                SetProperty(ref _marca, value);
             }
         }
 
@@ -77,15 +74,13 @@ namespace Advance_Control.ViewModels
             get => _creadoText;
             set
             {
-                if (SetProperty(ref _creadoText, value))
-                {
-                    OnPropertyChanged(nameof(CanSave));
-                }
+                SetProperty(ref _creadoText, value);
             }
         }
 
         /// <summary>
-        /// Obtiene el año de creación como entero, o null si no es válido
+        /// Obtiene el año de creación como entero, o null si está vacío o no es un año razonable
+        /// (al crear se guarda como 0 = sin dato)
         /// </summary>
         public int? Creado
         {
@@ -188,10 +183,7 @@ namespace Advance_Control.ViewModels
             get => _identificador;
             set
             {
-                if (SetProperty(ref _identificador, value))
-                {
-                    OnPropertyChanged(nameof(CanSave));
-                }
+                SetProperty(ref _identificador, value);
             }
         }
 
@@ -279,46 +271,25 @@ namespace Advance_Control.ViewModels
         public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
 
         /// <summary>
-        /// Indica si se puede guardar (validación básica)
+        /// Siempre se puede guardar: ningún campo es obligatorio para crear un equipo.
+        /// Lo único que las operaciones necesitan es el identificador (liga el equipo con sus
+        /// clientes en relaciones_equipo_cliente), y si se deja vacío la BD genera el siguiente
+        /// consecutivo; su unicidad la valida fn_equipos_gestionar.
         /// </summary>
-        public bool CanSave => !string.IsNullOrWhiteSpace(Marca) && 
-                               Creado.HasValue;
+        public bool CanSave => true;
 
         /// <summary>
-        /// Valida los datos del formulario
+        /// Valida los datos del formulario. Solo quedan los límites que la BD rechazaría
+        /// (equipos.marca es VARCHAR(100)).
         /// </summary>
         /// <returns>True si los datos son válidos, false en caso contrario</returns>
         public bool ValidateForm()
         {
             ErrorMessage = string.Empty;
 
-            if (string.IsNullOrWhiteSpace(Marca))
-            {
-                ErrorMessage = "La marca es obligatoria.";
-                return false;
-            }
-
-            if (Marca.Length > 100)
+            if (!string.IsNullOrWhiteSpace(Marca) && Marca.Trim().Length > 100)
             {
                 ErrorMessage = "La marca no puede tener más de 100 caracteres.";
-                return false;
-            }
-
-            if (!Creado.HasValue)
-            {
-                ErrorMessage = "El año de creación es obligatorio y debe estar entre 1900 y 2100.";
-                return false;
-            }
-
-            if (!string.IsNullOrWhiteSpace(Identificador) && Identificador.Length > 50)
-            {
-                ErrorMessage = "El identificador no puede tener más de 50 caracteres.";
-                return false;
-            }
-
-            if (!string.IsNullOrWhiteSpace(Descripcion) && Descripcion.Length > 500)
-            {
-                ErrorMessage = "La descripción no puede tener más de 500 caracteres.";
                 return false;
             }
 
