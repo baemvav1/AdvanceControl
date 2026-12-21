@@ -936,6 +936,25 @@ namespace Advance_Control.Views.Pages
             var usuarioTextBox = new TextBox { Text = entidad.FelUsuario ?? string.Empty, PlaceholderText = "Usuario de timbrado (normalmente el RFC)" };
             var passwordBox = new PasswordBox { PlaceholderText = entidad.FelConfigurada ? "Contraseña (escríbela de nuevo para cambiarla)" : "Contraseña de timbrado" };
 
+            var resultadoPrueba = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+            var probarButton = new Button { Content = "Probar cuenta (no gasta timbre)" };
+            probarButton.Click += async (_, _) =>
+            {
+                probarButton.IsEnabled = false;
+                resultadoPrueba.Visibility = Visibility.Visible;
+                resultadoPrueba.Text = "Consultando a Bilkon...";
+                try
+                {
+                    var prueba = await _configuracionEmisorService.ProbarCredencialesFelAsync(
+                        entidad.IdEntidad, usuarioTextBox.Text.Trim(), passwordBox.Password);
+                    resultadoPrueba.Text = (prueba.Success ? "✅ " : "❌ ") + prueba.Message;
+                }
+                finally
+                {
+                    probarButton.IsEnabled = true;
+                }
+            };
+
             var nota = entidad.EsPredeterminada
                 ? "Si lo dejas vacío, esta entidad sigue timbrando con la cuenta configurada en el servidor."
                 : "Sin esta cuenta no se puede timbrar ni cancelar con esta entidad. Es el usuario de la API de timbrado (WSTFD), no el del portal FEL en Línea.";
@@ -951,6 +970,8 @@ namespace Advance_Control.Views.Pages
                     usuarioTextBox,
                     new TextBlock { Text = "Contraseña:", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 0) },
                     passwordBox,
+                    probarButton,
+                    resultadoPrueba,
                     new TextBlock { Text = nota, TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Gray) }
                 }
             };

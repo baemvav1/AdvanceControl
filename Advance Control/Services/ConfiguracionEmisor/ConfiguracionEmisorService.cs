@@ -240,5 +240,38 @@ namespace Advance_Control.Services.ConfiguracionEmisor
                 return new ApiResponse { Success = false, Message = "Error de comunicación con el servidor." };
             }
         }
+
+        public async Task<ApiResponse> ProbarCredencialesFelAsync(int idEntidad, string? usuario, string? password, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                var url = ConEntidad(_endpoints.GetEndpoint("api", "configuracion-emisor", "fel", "probar"), idEntidad);
+                using var response = await _http.PostAsJsonAsync(url, new { usuario, password }, cancellationToken).ConfigureAwait(false);
+                var contenido = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+
+                bool valida = false;
+                string? mensaje = null;
+                try
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(contenido);
+                    if (doc.RootElement.TryGetProperty("valida", out var v) && v.ValueKind == System.Text.Json.JsonValueKind.True)
+                        valida = true;
+                    if (doc.RootElement.TryGetProperty("mensaje", out var m) || doc.RootElement.TryGetProperty("message", out m))
+                        mensaje = m.GetString();
+                }
+                catch (System.Text.Json.JsonException) { }
+
+                return new ApiResponse
+                {
+                    Success = response.IsSuccessStatusCode && valida,
+                    Message = mensaje ?? (response.IsSuccessStatusCode ? "Bilkon no aceptó la cuenta." : "No se pudo probar la cuenta de timbrado.")
+                };
+            }
+            catch (HttpRequestException ex)
+            {
+                await _logger.LogErrorAsync("Error de red al probar la cuenta de timbrado", ex, "ConfiguracionEmisorService", "ProbarCredencialesFelAsync");
+                return new ApiResponse { Success = false, Message = "Error de comunicación con el servidor." };
+            }
+        }
     }
 }
