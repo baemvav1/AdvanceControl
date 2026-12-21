@@ -36,6 +36,12 @@ namespace Advance_Control.Services.ConfiguracionEmisor
         /// la cuenta guardada de la entidad. Success = Bilkon aceptó la cuenta; Message trae los timbres
         /// disponibles o el motivo del rechazo.
         /// </summary>
+        /// <summary>
+        /// Timbres de la cuenta Bilkon GUARDADA de la entidad (la predeterminada sin cuenta propia usa
+        /// la del servidor). No pide contraseña ni gasta timbre. Si falla, Timbres es null y Error dice por qué.
+        /// </summary>
+        Task<(FelTimbresDto? Timbres, string? Error)> ConsultarTimbresAsync(int idEntidad, CancellationToken cancellationToken = default);
+
         Task<ApiResponse> ProbarCredencialesFelAsync(int idEntidad, string? usuario, string? password, CancellationToken cancellationToken = default);
     }
 }

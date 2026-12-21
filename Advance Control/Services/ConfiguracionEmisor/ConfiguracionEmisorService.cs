@@ -241,6 +241,42 @@ namespace Advance_Control.Services.ConfiguracionEmisor
             }
         }
 
+        public async Task<(FelTimbresDto? Timbres, string? Error)> ConsultarTimbresAsync(int idEntidad, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                var url = ConEntidad(_endpoints.GetEndpoint("api", "configuracion-emisor", "fel", "probar"), idEntidad);
+                using var response = await _http.PostAsJsonAsync(url, new { }, cancellationToken).ConfigureAwait(false);
+                var contenido = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+
+                if (response.IsSuccessStatusCode)
+                {
+                    var timbres = System.Text.Json.JsonSerializer.Deserialize<FelTimbresDto>(contenido);
+                    return timbres != null ? (timbres, null) : (null, "Respuesta vacía del servidor.");
+                }
+
+                var mensaje = "No se pudieron consultar los timbres.";
+                try
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(contenido);
+                    if (doc.RootElement.TryGetProperty("message", out var m))
+                        mensaje = m.GetString() ?? mensaje;
+                }
+                catch (System.Text.Json.JsonException) { }
+                return (null, mensaje);
+            }
+            catch (HttpRequestException ex)
+            {
+                await _logger.LogErrorAsync("Error de red al consultar los timbres", ex, "ConfiguracionEmisorService", "ConsultarTimbresAsync");
+                return (null, "Error de comunicación con el servidor.");
+            }
+            catch (System.Text.Json.JsonException ex)
+            {
+                await _logger.LogErrorAsync("Respuesta ilegible al consultar los timbres", ex, "ConfiguracionEmisorService", "ConsultarTimbresAsync");
+                return (null, "El servidor devolvió una respuesta inesperada.");
+            }
+        }
+
         public async Task<ApiResponse> ProbarCredencialesFelAsync(int idEntidad, string? usuario, string? password, CancellationToken cancellationToken = default)
         {
             try
