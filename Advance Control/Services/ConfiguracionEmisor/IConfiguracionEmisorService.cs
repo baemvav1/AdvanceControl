@@ -30,5 +30,12 @@ namespace Advance_Control.Services.ConfiguracionEmisor
 
         /// <summary>Guarda la cuenta de timbrado Bilkon de la entidad (usuario vacío la borra).</summary>
         Task<ApiResponse> GuardarCredencialesFelAsync(int idEntidad, string? usuario, string? password, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Prueba la cuenta de timbrado en Bilkon sin timbrar (no gasta timbre). Sin contraseña prueba
+        /// la cuenta guardada de la entidad. Success = Bilkon aceptó la cuenta; Message trae los timbres
+        /// disponibles o el motivo del rechazo.
+        /// </summary>
+        Task<ApiResponse> ProbarCredencialesFelAsync(int idEntidad, string? usuario, string? password, CancellationToken cancellationToken = default);
     }
 }
