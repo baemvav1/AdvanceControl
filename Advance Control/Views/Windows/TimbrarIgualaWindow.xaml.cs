@@ -144,7 +144,10 @@ namespace Advance_Control.Views.Windows
         private async void ProdServBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
         {
             if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
-            sender.ItemsSource = await _satCatalogoService.BuscarClaveProdServAsync(sender.Text);
+            var texto = sender.Text;
+            var resultados = await _satCatalogoService.BuscarClaveProdServAsync(texto);
+            if (sender.Text != texto) return; // se siguió escribiendo: esta lista ya es vieja
+            sender.ItemsSource = resultados;
         }
 
         private void ProdServBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
@@ -155,7 +158,10 @@ namespace Advance_Control.Views.Windows
         private async void UnidadBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
         {
             if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
-            sender.ItemsSource = await _satCatalogoService.BuscarClaveUnidadAsync(sender.Text);
+            var texto = sender.Text;
+            var resultados = await _satCatalogoService.BuscarClaveUnidadAsync(texto);
+            if (sender.Text != texto) return; // se siguió escribiendo: esta lista ya es vieja
+            sender.ItemsSource = resultados;
         }
 
         private void UnidadBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)

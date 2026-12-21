@@ -270,6 +270,14 @@
                                             <Button
                                                 Background="Transparent"
                                                 BorderThickness="0"
+                                                Click="TimbresButton_Click"
+                                                Tag="{x:Bind}"
+                                                ToolTipService.ToolTip="Contar timbres disponibles (no gasta timbre)">
+                                                <SymbolIcon Symbol="Calculator" />
+                                            </Button>
+                                            <Button
+                                                Background="Transparent"
+                                                BorderThickness="0"
                                                 Click="ToggleExpandButton_Click"
                                                 Tag="{x:Bind}"
                                                 Content="{x:Bind Expand, Converter={StaticResource BooleanToExpandTextConverter}, Mode=OneWay}"/>

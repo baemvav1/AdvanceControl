@@ -1011,6 +1011,65 @@ namespace Advance_Control.Views.Pages
             }
         }
 
+        /// <summary>
+        /// Cuenta los timbres de la cuenta Bilkon guardada de la entidad, sin pedir contraseña ni
+        /// gastar timbre (ConsultarCreditos). Desglosa los paquetes con su vencimiento.
+        /// </summary>
+        private async void TimbresButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button boton || boton.Tag is not Models.EntidadDto entidad)
+                return;
+
+            boton.IsEnabled = false;
+            try
+            {
+                var (timbres, error) = await _configuracionEmisorService.ConsultarTimbresAsync(entidad.IdEntidad);
+                if (timbres == null)
+                {
+                    await _notificacionService.MostrarAsync("Timbres", error ?? "No se pudieron consultar los timbres.");
+                    return;
+                }
+                if (!timbres.Valida)
+                {
+                    await _notificacionService.MostrarAsync("Timbres", timbres.Mensaje);
+                    return;
+                }
+
+                var panel = new StackPanel { Spacing = 6, MinWidth = 380 };
+                panel.Children.Add(new TextBlock
+                {
+                    Text = $"{timbres.TimbresRestantes:N0} timbres disponibles",
+                    FontSize = 24,
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
+                });
+                foreach (var p in timbres.Paquetes)
+                {
+                    var estado = !p.Vigente ? "vencido" : p.EnUso ? "en uso" : "sin usar";
+                    var vence = p.FechaVencimiento.HasValue ? $", vence {p.FechaVencimiento.Value:dd/MM/yyyy}" : string.Empty;
+                    panel.Children.Add(new TextBlock
+                    {
+                        Text = $"• {p.Paquete ?? "Paquete"} ({estado}{vence}): quedan {p.TimbresRestantes:N0} de {p.Timbres:N0}",
+                        TextWrapping = TextWrapping.Wrap
+                    });
+                }
+                if (timbres.Paquetes.Count == 0)
+                    panel.Children.Add(new TextBlock { Text = "La cuenta no tiene paquetes de timbres.", TextWrapping = TextWrapping.Wrap });
+
+                var dialog = new ContentDialog
+                {
+                    Title = $"Timbres de {entidad.Descripcion}",
+                    Content = panel,
+                    CloseButtonText = "Cerrar",
+                    XamlRoot = this.XamlRoot
+                };
+                await dialog.ShowAsync();
+            }
+            finally
+            {
+                boton.IsEnabled = true;
+            }
+        }
+
         private static async Task<byte[]> ReadAllBytesAsync(StorageFile file)
         {
             using var stream = await file.OpenReadAsync();

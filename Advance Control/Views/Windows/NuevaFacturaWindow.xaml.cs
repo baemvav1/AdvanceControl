@@ -602,6 +602,8 @@ namespace Advance_Control.Views.Windows
                 ? await _satCatalogoService.BuscarClaveProdServAsync(texto)
                 : await _satCatalogoService.BuscarClaveUnidadAsync(texto);
 
+            // Si mientras llegaba la respuesta se siguió escribiendo, esta lista ya es vieja.
+            if (box.Text != texto) return;
             box.ItemsSource = resultados;
         }
 
